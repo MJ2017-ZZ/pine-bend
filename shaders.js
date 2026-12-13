@@ -3,6 +3,7 @@ precision highp float;
 precision highp sampler2DArray;
 precision highp sampler2D;
 uniform vec4 eye,front,rightV,upV,viewport,weather,vehicle,lights[4],sampleInfo,headPos,headF;
+uniform vec4 oldEye,oldRight,oldFront,oldUp;
 uniform sampler2D grain,bolt,mirror,hdr,depth,resolved;
 uniform sampler2DArray leaves;
 float saturate(float x){return clamp(x,0.,1.);}
@@ -193,7 +194,26 @@ vec4 prepare(vec2 uv){
  }
  c+=beams;
  c*=1.0-.199*dot(uv*2.0-1.0,uv*2.0-1.0);
- return vec4(tone(c),1.0);}
+ vec3 now=tone(c);
+ if(sampleInfo.w>.5){
+   vec3 delta=eye.xyz-oldEye.xyz;
+   delta.z-=768.*round(delta.z/768.);
+   vec3 q=z*d+(z>160.?vec3(0.):delta);
+   vec2 old=.5+vec2(.5,-.5)*vec2(dot(q,oldRight.xyz),dot(q,oldUp.xyz))/(viewport.zw*max(.01,dot(q,oldFront.xyz)));
+   if(all(greaterThan(old,vec2(0.)))&&all(lessThan(old,vec2(1.)))){
+    vec2 px=1./viewport.xy;
+    vec3 a=textureLod(hdr,uv+px*vec2(1.,0.),0.).rgb;
+    vec3 b=textureLod(hdr,uv-px*vec2(1.,0.),0.).rgb;
+    vec3 e=textureLod(hdr,uv+px*vec2(0.,1.),0.).rgb;
+    vec3 f=textureLod(hdr,uv-px*vec2(0.,1.),0.).rgb;
+    vec3 haze=c-textureLod(hdr,uv,0.).rgb;
+    vec3 lo=min(now,tone(min(min(a,b),min(e,f))+haze))-.016;
+    vec3 hi=max(now,tone(max(max(a,b),max(e,f))+haze))+.016;
+    vec3 history=clamp(textureLod(resolved,old,0.).rgb,lo,hi);
+    now=mix(now,history,.76-.28*smoothRange(.003,.03,length(old-uv)));
+   }
+ }
+ return vec4(now,1.);}
 `
 export const finish=`float streaks(vec2 uv,float cells,float seed){
  vec2 p=(uv-.5)*vec2(1.78,1.0);

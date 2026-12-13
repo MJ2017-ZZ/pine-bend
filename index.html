@@ -9,12 +9,24 @@ body.driving #menu{display:none}body.driving #hud{display:block}#read{position:a
 @media(pointer:coarse),(max-width:740px){#touch{display:flex}#read{top:16px;bottom:auto;left:4%;font-size:11px}#speed{font-size:32px}#dist{top:55px;bottom:auto;font-size:13px;left:4%}#top{gap:5px}#top button{padding:6px;font-size:14px;min-width:37px;height:39px}footer{display:none}.mobile{display:block}h1{font-size:min(16vh,24vw)}#menu{background-position:42% center}#note{top:27%}}
 @media(max-height:580px){h1{font-size:17vh;margin:3vh 0}#menu{padding-left:6vw}#play{padding:12px 20px}#options{margin-top:1vh}p{margin-bottom:3vh}footer{display:none}}
 #menu.ready{background-image:linear-gradient(90deg,#030f19e8,#03101a77 35%,transparent 76%),linear-gradient(0deg,#020b15c9,transparent 30%)}#glass,#weather{display:none}#touch button{white-space:nowrap;padding:4px;font-size:17px}
+@media(min-width:741px) and (pointer:fine){
+ #top{opacity:0;transition:opacity .2s}#top:hover,#top:focus-within{opacity:1}
+ #read{left:3.9%;bottom:4.5%;width:14vw;padding-bottom:1.1vw;font-size:1.05vw;color:#fff}
+ #speed{font:bold 5vw/.9 Arial;display:inline-block;transform:scaleX(.78);transform-origin:left;margin-right:-1.5vw;color:#eefaff}
+ #read:after,#read:before{content:'';position:absolute;left:0;bottom:0;width:100%;height:.6vw;transform:skew(-12deg);background:repeating-linear-gradient(90deg,#8be8e838 0 .23vw,transparent .23vw .4vw)}
+ #read:after{width:var(--power,10%);background:repeating-linear-gradient(90deg,#81f6e6 0 .23vw,transparent .23vw .4vw)}
+ #assist{position:absolute;left:21%;bottom:4.5%;font-size:1.05vw;color:#aef9ec}
+ #dist{right:4%;bottom:4.5%;font:2.1vw monospace;text-align:right}
+ #dist:before{content:'DISTANCE';display:block;font:.8vw monospace;letter-spacing:.47em;color:#a4ded6;margin-bottom:.8vw}
+ #note{top:6%;font-size:14px}
+}
+@media(max-width:740px),(pointer:coarse){#assist{display:none}}
 </style></head><body>
 <canvas id="world"></canvas><canvas id="weather"></canvas><div id="glass"></div>
-<section id="hud"><div id="read"><span id="speed">000</span> km/h</div><div id="dist"></div><div id="note"></div><div id="top"><button data-act="KeyT" aria-label="번개">ϟ</button><button data-act="KeyX" aria-label="와이퍼">와이퍼</button><button data-act="KeyL" aria-label="전조등">라이트</button><button data-act="Escape" aria-label="일시 정지">Ⅱ</button></div>
+<section id="hud"><div id="read"><span id="speed">000</span> km/h</div><div id="assist"></div><div id="dist"></div><div id="note"></div><div id="top"><button data-act="KeyT" aria-label="번개">ϟ</button><button data-act="KeyX" aria-label="와이퍼">와이퍼</button><button data-act="KeyL" aria-label="전조등">라이트</button><button data-act="Escape" aria-label="일시 정지">Ⅱ</button></div>
 <div id="touch"><div><button data-key="KeyA" aria-label="왼쪽">◀</button><button data-key="KeyD" aria-label="오른쪽">▶</button></div><div><button data-key="KeyS">제동</button><button data-key="KeyW">가속</button></div></div></section>
 <main id="menu"><div id="brand"><i></i>NIGHT DRIVE</div><h1>PINE<br>BEND</h1><p id="desc">폭우 속 숲길을 달리는 야간 드라이브</p><button id="play" disabled>LOADING</button>
 <div id="options"><button id="light" data-act="KeyF">번개 켬</button><button id="sound" data-act="KeyM">소리 켬</button><button id="full">전체 화면</button></div>
 <small id="info">빛에 민감하면 출발 전 번개를 꺼 주세요.</small>
 <footer><span><kbd>W S</kbd>가속 · 제동</span><span><kbd>A D</kbd>조향</span><span><kbd>C</kbd>정속 주행</span><span><kbd>L</kbd>전조등</span><span><kbd>X</kbd>와이퍼</span><span><kbd>T</kbd>번개</span><span><kbd>R</kbd>복귀</span><span><kbd>ESC</kbd>일시 정지</span></footer>
-</main><script type="module" src="./game.js?v=2"></script></body></html>
+</main><script type="module" src="./game.js?v=3"></script></body></html>

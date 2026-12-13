@@ -1,5 +1,5 @@
-import {wasm} from './forest.js?v=2'
-import {shared,sky,lighting,material,prepare,finish} from './shaders.js?v=2'
+import {wasm} from './forest.js?v=3'
+import {shared,sky,lighting,material,prepare,finish} from './shaders.js?v=3'
 const sin=Math.sin,cos=Math.cos,k=Math.PI/384
 export const center=z=>9.5*sin(k*4*z+.82)+2.64*sin(k*7*z-.28)+4.9*sin(k*2*z+1.45)
 export const slope=z=>k*(38*cos(k*4*z+.82)+18.48*cos(k*7*z-.28)+9.8*cos(k*2*z+1.45))
@@ -14,7 +14,7 @@ out vec3 P,N,C,U;
 void main(){
  P=pos;P.z+=768.*round((eye.z-P.z)/768.);
  vec3 q=toView(P-eye.xyz);
- gl_Position=vec4(q.xy*vec2(1.,-1.)/viewport.zw,(q.z-nearZ)*farZ*2./(farZ-nearZ)-q.z,q.z);
+ gl_Position=vec4(q.xy*vec2(1.,-1.)/viewport.zw-2.*jitter()*q.z,(q.z-nearZ)*farZ*2./(farZ-nearZ)-q.z,q.z);
  N=normal;C=albedo;U=tc;
 }`
 const screen=`#version 300 es
@@ -44,7 +44,7 @@ export async function renderer(canvas){
   gl.useProgram(p)
   const loc={}
   samplers.forEach((n,i)=>gl.uniform1i(gl.getUniformLocation(p,n),i))
-  for(const n of ['eye','front','rightV','upV','viewport','weather','vehicle','lights','sampleInfo','headPos','headF'])loc[n]=gl.getUniformLocation(p,n)
+  for(const n of ['eye','front','rightV','upV','viewport','weather','vehicle','lights','sampleInfo','headPos','headF','oldEye','oldRight','oldFront','oldUp'])loc[n]=gl.getUniformLocation(p,n)
   return ()=>{gl.useProgram(p);for(let n in loc)if(loc[n])gl.uniform4fv(loc[n],params[n])}
  }
  const skyPass=program(screen,sky+'\nin vec2 xy;void main(){result=sky(xy);}')
@@ -53,7 +53,7 @@ export async function renderer(canvas){
  void main(){result=ps(Surface(gl_FragCoord,P,N,C,U));}`)
  const prep=program(screen,lighting+prepare+'\nin vec2 xy;void main(){result=prepare(xy);}')
  const finishPass=program(screen,finish+'\nin vec2 xy;void main(){result=finishScene(vec2(xy.x,1.-xy.y));}')
- const worker=new Worker(new URL('./forest.js?v=2',import.meta.url),{type:'module'})
+ const worker=new Worker(new URL('./forest.js?v=3',import.meta.url),{type:'module'})
  const cache=new Map(),wait=new Map()
  function upload(t,a){
   let b=gl.createBuffer();gl.bindBuffer(t,b);gl.bufferData(t,a,gl.STATIC_DRAW);return b
@@ -109,7 +109,7 @@ export async function renderer(canvas){
   core.flash(iteration++);bind(2,arc);gl.texImage2D(T,0,gl.R8,2048,1024,0,gl.RED,gl.UNSIGNED_BYTE,new Uint8Array(memory,core.bolt(),2048*1024));gl.generateMipmap(T)
  }
  bolt()
- let targets=[],width=0,height=0
+ let targets=[],width=0,height=0,previous=null,sequence=0
  function target(w,h,id,z){
   const fb=gl.createFramebuffer();gl.bindFramebuffer(FB,fb)
   let rgb=texture(id,T,id!==6),depth
@@ -127,7 +127,7 @@ export async function renderer(canvas){
  function resize(){
   for(let x of targets){gl.deleteTexture(x.rgb);if(x.depth)gl.deleteTexture(x.depth);gl.deleteFramebuffer(x.fb)}
   width=canvas.width;height=canvas.height
-  targets=[target(Math.max(2,width>>1),Math.max(2,height>>1),3,true),target(width,height,4,true),target(width,height,6,false)]
+  targets=[target(Math.max(2,width>>1),Math.max(2,height>>1),3,true),target(width,height,4,true),target(width,height,6,false),target(width,height,6,false)];previous=null
  }
  function full(pass,output){
   gl.bindFramebuffer(FB,output?.fb||null)
@@ -141,7 +141,7 @@ export async function renderer(canvas){
   let index=Math.floor(g.z/12)
   if(lastIndex!==index){stream(index);lastIndex=index}
   const fx=Math.max(.585,.495*width/height),fy=fx*height/width
-  const ang=Math.atan(slope(g.z))+g.theta*.88,S=sin(ang),C=cos(ang),pitch=.023+.0009*sin(g.time*6.5)+g.hit*.02*sin(g.time*36),bank=.023*g.steer*Math.min(1,Math.abs(g.speed)*.075)+.007*sin(g.z*k*4)
+  const ang=Math.atan(slope(g.z))+g.theta*.88,S=sin(ang),C=cos(ang),pitch=.023+g.tilt+.0009*sin(g.time*6.5)+g.hit*.02*sin(g.time*36),bank=.023*g.steer*Math.min(1,Math.abs(g.speed)*.075)+.007*sin(g.z*k*4)
   const cx=at(g.z,g.x),cy=1.314+.009*sin(g.dist*1.41)+.005*sin(g.time*3.1)+.042*g.hit*sin(g.time*33)
   params.viewport=[width,height,fx,fy]
   params.headPos=[cx+1.73*S,cy+pitch*1.73-.656,g.z+1.73*C,0]
@@ -152,10 +152,13 @@ export async function renderer(canvas){
    let i=(Math.floor(g.z/64)+j+12)%12*3,z=lamps[i+2]
    params.lights.push(lamps[i],lamps[i+1],z+768*Math.round((g.z-z)/768),0)
   }
+  const temporal=!mobile&&previous&&Math.abs(previous.flash-g.flash)<.13&&previous.high===g.high&&Math.abs(g.dist-previous.dist)<2.1
+  let i=sequence++%8
+  const jx=temporal?[0,-.25,.25,-.375,.125,-.125,.375,-.44][i]:0,jy=temporal?[-.1667,.1667,-.3889,-.0556,.2778,-.2778,.0556,.3889][i]:0
   for(let target of targets.slice(0,2)){
    const reflection=target.id===3,m=reflection?-1:1
    params.eye=[cx,m*cy,g.z,0];params.front=[S,pitch*m,C,0];params.rightV=[C,bank*m,-S,0];params.upV=[-pitch*S-C*bank,m,-pitch*C+S*bank,0]
-   params.sampleInfo=[0,0,+reflection,0]
+   params.sampleInfo=[jx,jy,+reflection,temporal?1:0]
    bind(target.id,null);bind(5,null)
    full(skyPass,target);gl.enable(gl.DEPTH_TEST);gl.clear(gl.DEPTH_BUFFER_BIT)
    scenePass()
@@ -176,7 +179,11 @@ export async function renderer(canvas){
    }
    gl.bindFramebuffer(FB,null);bind(target.id,target.rgb);gl.generateMipmap(T)
   }
-  bind(5,targets[1].depth);bind(6,null);full(prep,targets[2]);bind(6,targets[2].rgb);full(finishPass)
+  params.oldEye=previous?.eye||params.eye;params.oldRight=previous?.right||params.rightV
+  params.oldFront=previous?.front||params.front;params.oldUp=previous?.up||params.upV
+  previous={eye:params.eye,right:params.rightV,front:params.front,up:params.upV,flash:g.flash,high:g.high,dist:g.dist}
+  bind(5,targets[1].depth);bind(6,targets[3].rgb);full(prep,targets[2]);bind(6,targets[2].rgb);full(finishPass)
+  const temp=targets[2];targets[2]=targets[3];targets[3]=temp
  }
  await ready
  return {draw,bolt}
