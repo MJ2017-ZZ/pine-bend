@@ -1,14 +1,14 @@
-import {renderer,slope} from './scene.js'
-const $=id=>document.getElementById(id),world=$('world'),rain=$('weather'),ctx=rain.getContext('2d')
-const g={z:0,x:1.63,theta:0,dist:0,time:0,speed:0,hit:0,flash:0,high:true}
+import {renderer,slope} from './scene.js?v=2'
+const $=id=>document.getElementById(id),world=$('world'),rain=$('weather'),ctx=null
+const g={z:0,x:1.63,theta:0,dist:0,time:0,speed:0,hit:0,flash:0,high:true,steer:0,phase:0,wipe:.73,glass:true,azimuth:.292}
 let scene,playing=false,started=false,muted=false,storm=!matchMedia('(prefers-reduced-motion: reduce)').matches,auto=false,keys={},wipe=1,phase=0,steer=0
 let age=50,next=2.85,last=0,notice=0,audio,master,motor,rev,noise,scale=1
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),rnd=Math.random
 function size(){
- let ratio=Math.min(devicePixelRatio,1.45,Math.sqrt(1850000/(innerWidth*innerHeight)))*scale
+ let ratio=Math.min(devicePixelRatio,1.45,Math.sqrt(2700000/(innerWidth*innerHeight)))*scale
  world.width=rain.width=Math.round(innerWidth*ratio);world.height=rain.height=Math.round(innerHeight*ratio)
 }
-size();addEventListener('resize',size)
+size();addEventListener('resize',()=>{size();if(scene&&!playing)scene.draw(g)})
 function message(t){$('note').textContent=t;notice=1.7}
 function volume(){if(master)master.gain.setTargetAtTime(playing&&!muted?.49:0,audio.currentTime,.04)}
 function engine(){
@@ -31,7 +31,7 @@ function thunder(){
 function strike(){
  if(!storm){message('번개 꺼짐');return}
  if(age<3.4)return
- scene.bolt();age=0;next=7+rnd()*7;thunder()
+ scene.bolt();g.azimuth=Math.atan(slope(g.z))+g.theta*.72+rnd()*.455-.235;age=0;next=7+rnd()*7;thunder()
 }
 function labels(){
  $('light').textContent='번개 '+(storm?'켬':'끔');$('sound').textContent='소리 '+(muted?'끔':'켬')
@@ -57,6 +57,7 @@ function action(k){
  if(!playing){if(['Enter','KeyW','ArrowUp','Escape'].includes(k)&& (k!=='Escape'||started))start();return}
  if(k==='Escape')pause()
  if(k==='KeyT')strike()
+ if(k==='KeyV'){g.glass=!g.glass;message(g.glass?'앞유리 켬':'앞유리 끔')}
  if(k==='KeyX'){wipe=(wipe+1)%3;message(['와이퍼 끔','와이퍼 보통','와이퍼 빠르게'][wipe])}
  if(k==='KeyL'){g.high=!g.high;message(g.high?'상향등':'하향등')}
  if(k==='KeyC'){auto=!auto;message(auto?'정속 주행 60 km/h':'정속 주행 해제')}
@@ -105,47 +106,6 @@ function step(dt){
  if(motor){motor.frequency.setTargetAtTime(32+Math.abs(g.speed)*2.9,audio.currentTime,.09);rev.gain.setTargetAtTime(gas?.23:.13,audio.currentTime,.08)}
  if(wipe||phase>0){phase+=dt*(wipe===2?1.22:.69);if(phase>=1)phase=wipe?phase-1:0}
 }
-const drops=Array.from({length:530},()=>[rnd(),rnd(),rnd()**3])
-const streaks=Array.from({length:1040},()=>[rnd(),rnd(),rnd()])
-function weather(lamps,dt){
- let w=rain.width,h=rain.height,c=ctx,unit=Math.min(w,h*1.8)
- c.clearRect(0,0,w,h)
- c.globalCompositeOperation='lighter'
- for(let [u,v,d] of lamps){
-  if(d<2||d>75)continue
-  let r=unit*Math.min(.37,3.1/d),x=w*u,y=h*v
-  let gr=c.createRadialGradient(x,y,0,x,y,r)
-  for(let [t,l] of [[0,1],[.026,.94],[.074,.39],[.26,.124],[.52,.047],[1,0]])gr.addColorStop(t,'rgba(255,151,61,'+l+')')
-  c.fillStyle=gr;c.fillRect(x-r,y-r,r*2,r*2)
- }
- c.lineWidth=Math.max(.7,unit*.0007);c.strokeStyle='rgba(193,223,249,'+(.116+.32*g.flash)+')';c.beginPath()
- for(let a of streaks){
-  a[1]=(a[1]+dt*(.85+a[2]*2))%1;a[0]=(a[0]+dt*.083+1+dt*(a[0]-.5)*g.speed*.03)%1
-  let x=w*a[0],y=h*a[1],l=.003+.018*a[2]
-  c.moveTo(x,y);c.lineTo(x+(.13+(a[0]-.5)*g.speed*.054)*l*h,y+l*h)
- }
- c.stroke()
- let t=(1-Math.cos(phase*Math.PI*2))*.5
- c.beginPath()
- for(let a of drops){
-  a[1]+=(.001+a[2]*.04)*dt
-  if(a[1]>1){a[1]=0;a[0]=rnd()}
-  if(wipe&&a[1]>.17&&a[0]>.13&&a[0]<.92&&a[2]>.09)continue
-  let x=a[0]*w,y=a[1]*h,r=.6+a[2]*unit*.0037
-  c.moveTo(x+r,y);c.arc(x,y,r,0,2.35)
- }
- c.strokeStyle='rgba(214,240,255,.31)';c.stroke()
- c.globalCompositeOperation='source-over'
- if(phase)for(let i of [.06,.493]){
-  let x=w*i,y=h*1.1,dx=Math.cos(.17+t*1.66),dy=-Math.sin(.17+t*1.66),len=Math.min(w*.48,h*.94)
-  c.lineCap='round'
-  for(let [a,b,width] of [[0,.56,.004],[.32,1,.009]]){
-   c.beginPath();c.moveTo(x+len*a*dx,y+len*a*dy);c.lineTo(x+len*b*dx,y+len*b*dy)
-   c.lineWidth=unit*width+2;c.strokeStyle='#8ca2ae66';c.stroke()
-   c.lineWidth=unit*width;c.strokeStyle='#080d13';c.stroke()
-  }
- }
-}
 let slow=0
 function frame(now){
  if(!playing)return
@@ -154,13 +114,13 @@ function frame(now){
  if(slow>21&&scale>.6){scale*=.8;size();slow=0}
  let steps=Math.max(1,Math.ceil(dt*100))
  for(let i=0;i<steps;i++)step(dt/steps)
- weather(scene.draw(g),dt)
+ g.steer=steer;g.phase=phase;g.wipe=wipe===2?1.27:(wipe||phase>0?.73:0);scene.draw(g)
  $('speed').textContent=String(Math.round(Math.abs(g.speed)*3.6)).padStart(3,'0')
  $('dist').textContent=(auto?'CRUISE   ':g.speed<0?'R   ':'')+(g.dist/1000).toFixed(2)+' km'
  requestAnimationFrame(frame)
 }
 try{
- scene=await renderer(world);scene.draw(g)
+ scene=await renderer(world);g.flash=storm?.57:.06;scene.draw(g);$('menu').classList.add('ready')
  $('play').textContent='PLAY NOW';$('play').disabled=false
 }catch(e){
  console.error(e);$('play').textContent='RETRY';$('play').disabled=false;$('play').onclick=()=>location.reload()
